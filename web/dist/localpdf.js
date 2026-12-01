@@ -1,0 +1,19 @@
+'use strict';
+// Files are stored only in this browser, separate from the JSON paper records.
+const PDF_DB='paper-reading-room-pdfs',PDF_STORE='files';
+let dbPromise;
+function pdfDb(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{let req;try{req=indexedDB.open(PDF_DB,1)}catch(e){reject(e);return}req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(PDF_STORE))req.result.createObjectStore(PDF_STORE)};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(new Error('浏览器数据库被其他页面占用'))});return dbPromise}
+async function pdfOp(mode,action){const db=await pdfDb();return new Promise((resolve,reject)=>{let tx;try{tx=db.transaction(PDF_STORE,mode);const request=action(tx.objectStore(PDF_STORE));let value;request.onsuccess=()=>{value=request.result};request.onerror=()=>reject(request.error);tx.oncomplete=()=>resolve(value);tx.onabort=()=>reject(tx.error||new Error('操作未完成'));tx.onerror=()=>reject(tx.error)}catch(e){reject(e)}})}
+const pdfGet=id=>pdfOp('readonly',s=>s.get(id)),pdfPut=(id,file)=>pdfOp('readwrite',s=>s.put(file,id)),pdfDelete=id=>pdfOp('readwrite',s=>s.delete(id));
+function displayPdf(file,id,stored){if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=URL.createObjectURL(file);pdfOwner=id;$('#pdfEmpty').classList.add('hidden');$('#pdfFrame').classList.remove('hidden');const page=Math.max(1,Number(getPaper()?.pdfPage)||1);$('#pdfPage').value=page;$('#pdfFrame').src=pdfUrl+'#page='+page;$('#pdfStatus').textContent=`${file.name||'论文 PDF'} · ${stored?'已保存至此浏览器，可下次继续阅读':'仅本次可用，请保留原始 PDF'}；JSON 笔记备份不含 PDF`;}
+async function validPdf(file){if(!file)return false;const data=new Uint8Array(await file.slice(0,1024).arrayBuffer());return new TextDecoder().decode(data).includes('%PDF-')}
+async function attach(file,id){if(!await validPdf(file)){alert('文件不是有效的 PDF，请选择 PDF 文件。');return}let stored=false;try{await pdfPut(id,file);stored=true}catch(e){console.warn('PDF storage unavailable',e);toast('PDF 未能保存到浏览器，本次仍可阅读')};const p=papers.find(x=>x.id===id);if(!p)return;if(stored){p.pdfName=file.name;p.pdfStored=true;p.updated=Date.now();persist()}if(selected===id&&pdfOwner===id){await displayPdf(file,id,stored)}renderPdfInfo()}
+function renderPdfInfo(){const p=getPaper();$('#pdfAttached').textContent=p?.pdfName?(p.pdfStored?`本地 PDF：${p.pdfName}（保存在当前浏览器；笔记 JSON 不含 PDF）`:`需要重新关联 PDF：${p.pdfName}`):'尚未关联 PDF。可在“边读边记”中选择本地文件。'}
+const openBeforeLocalPdf=open;open=function(id){openBeforeLocalPdf(id);renderPdfInfo()};
+const readerBeforeLocalPdf=$('#openReader').onclick;$('#openReader').onclick=async()=>{readerBeforeLocalPdf();const id=selected,p=getPaper();if(!p)return;$('#pdfStatus').textContent=p.pdfName?`正在查找本地 PDF：${p.pdfName}…`:'请选择本地 PDF；文件保存在当前浏览器，不会上传。';try{const file=await pdfGet(id);if(selected!==id||pdfOwner!==id)return;if(file)await displayPdf(file,id,true);else $('#pdfStatus').textContent=p.pdfName?'未找到已保存的 PDF，请重新选择。JSON 备份不包含 PDF 文件。':'请选择本地 PDF；文件保存在当前浏览器，不会上传。'}catch(e){if(selected===id&&pdfOwner===id)$('#pdfStatus').textContent='无法访问浏览器文件存储，请重新选择 PDF；关闭页面后需要再次选择。'}};
+$('#pdfFile').onchange=async e=>{const file=e.target.files?.[0],id=selected;if(file&&id)await attach(file,id);e.target.value=''};
+$('#newPdfButton').onclick=()=>$('#newPdfFile').click();
+$('#newPdfFile').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{if(!await validPdf(file)){alert('文件不是有效的 PDF，请重新选择。');return}create();const id=selected,p=getPaper();p.title=file.name.replace(/\.pdf$/i,'');form.elements.title.value=p.title;save();$('#openReader').click();await attach(file,id)}finally{e.target.value=''}};
+// Delete only the copy created by this app after its associated paper was deleted.
+const deleteBeforePdf=$('#deleteBtn').onclick;$('#deleteBtn').onclick=()=>{const id=selected;deleteBeforePdf();if(id&&!papers.some(p=>p.id===id))pdfDelete(id).catch(()=>toast('论文已删除；本地 PDF 副本未能清除'))};
+renderPdfInfo();

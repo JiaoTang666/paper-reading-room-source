@@ -1,0 +1,13 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const path=require('path');
+const root=path.resolve(__dirname,'..');
+const fflate=require(path.join(root,'ui/vendor/fflate-0.8.3.min.js'));
+const el=()=>({classList:{toggle(){}},disabled:false});
+const context={console,Uint8Array,Blob,Map,Set,Date,JSON,Number,Array,Object,String,Error,fflate,$:el};
+vm.createContext(context);
+vm.runInContext(fs.readFileSync(path.join(root,'ui/full-backup.js'),'utf8'),context);
+const result=context.readFullArchive(new Uint8Array(fs.readFileSync(process.argv[2])));
+assert.strictEqual(result.manifest.papers.length,1);
+assert.strictEqual(result.manifest.files.length,1);
+assert.strictEqual(result.manifest.papers[0].cards[0].sourceAnchor.quote,'text');
+console.log('Web backup reader accepted the desktop archive');
