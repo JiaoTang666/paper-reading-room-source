@@ -1,3 +1,5 @@
+> **项目已统一到主仓库：** [JiaoTang666/paper-reading-room](https://github.com/JiaoTang666/paper-reading-room)。网页版和桌面版后续请以前往主仓库为准；本仓库保留为历史快照。
+
 # 纸间 · 论文阅读工作台
 
 **把论文、翻译和笔记放在一起，让每一次阅读都有迹可循。**
